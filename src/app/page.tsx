@@ -1,65 +1,125 @@
-import Image from "next/image";
+'use client';
+import { useState } from 'react';
+import { IngredientChipInput } from '@/components/IngredientChipInput';
+import { RecipeCard } from '@/components/RecipeCard';
+import type { Recipe, ApiError } from '@/types/recipe';
+
+type PageState = 'idle' | 'loading' | 'done' | 'error';
+
+const ERROR_MESSAGES: Record<ApiError['error'], string> = {
+  empty_ingredients: 'Please add at least one ingredient.',
+  claude_unavailable: 'Recipe service is unavailable. Please try again.',
+  stream_error: 'Connection interrupted. Please try again.',
+};
 
 export default function Home() {
+  const [chips, setChips] = useState<string[]>([]);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [pageState, setPageState] = useState<PageState>('idle');
+  const [errorMessage, setErrorMessage] = useState('');
+
+  async function handleSubmit() {
+    setPageState('loading');
+    setRecipes([]);
+    setErrorMessage('');
+
+    try {
+      const res = await fetch('/api/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ingredients: chips }),
+      });
+
+      if (!res.ok || !res.body) {
+        const err = await res.json().catch(() => ({ error: 'stream_error' }));
+        const code = (err.error ?? 'stream_error') as ApiError['error'];
+        setErrorMessage(ERROR_MESSAGES[code] ?? ERROR_MESSAGES.stream_error);
+        setPageState('error');
+        return;
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop()!;
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const recipe = JSON.parse(line) as Recipe;
+            setRecipes(prev => [...prev, recipe]);
+          } catch {
+            // skip malformed line — remaining cards still render
+          }
+        }
+      }
+
+      // flush any remaining buffered content (last line without trailing newline)
+      if (buffer.trim()) {
+        try {
+          const recipe = JSON.parse(buffer) as Recipe;
+          setRecipes(prev => [...prev, recipe]);
+        } catch {
+          // skip malformed line
+        }
+      }
+
+      setPageState('done');
+    } catch {
+      setErrorMessage(ERROR_MESSAGES.stream_error);
+      setPageState('error');
+    }
+  }
+
+  const showCards = pageState === 'loading' || pageState === 'done';
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="max-w-5xl mx-auto px-6 py-10">
+      <h1 className="text-3xl font-bold mb-1">Recipe Helper</h1>
+      <p className="text-gray-500 mb-6">
+        Add your ingredients and get 3 Chopped-style recipes.
+      </p>
+
+      <div className="mb-4">
+        <IngredientChipInput chips={chips} onChange={setChips} />
+      </div>
+
+      <button
+        data-testid="get-recipes-button"
+        onClick={handleSubmit}
+        disabled={chips.length === 0 || pageState === 'loading'}
+        className="mb-8 px-6 py-2 bg-blue-600 text-white rounded font-medium
+                   hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed
+                   transition-colors"
+      >
+        {pageState === 'loading' ? 'Finding recipes…' : 'Get Recipes'}
+      </button>
+
+      {pageState === 'error' && (
+        <div
+          data-testid="error-banner"
+          className="mb-6 p-3 bg-red-50 text-red-700 rounded border border-red-200"
+        >
+          {errorMessage}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      )}
+
+      {showCards && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[0, 1, 2].map(i =>
+            recipes[i] ? (
+              <RecipeCard key={i} state="populated" recipe={recipes[i]} />
+            ) : (
+              <RecipeCard key={i} state="skeleton" />
+            )
+          )}
         </div>
-      </main>
-    </div>
+      )}
+    </main>
   );
 }
