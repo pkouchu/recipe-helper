@@ -190,6 +190,17 @@ test.describe('recipe results', () => {
     await expect(secondCard).toBeVisible();
   });
 
+  test('shows error banner when stream is aborted mid-flight', async ({ page }) => {
+    const recipePage = new RecipePage(page);
+    await page.route('**/api/recipes', route => route.abort());
+    await recipePage.goto();
+    await recipePage.addIngredient('chicken');
+    await recipePage.submitButton.click();
+
+    await expect(recipePage.errorBanner).toBeVisible();
+    await expect(recipePage.errorBanner).toContainText('interrupted');
+  });
+
   test('renders card with 9 instructions', async ({ page }) => {
     const recipePage = new RecipePage(page);
     await page.route('**/api/recipes', route =>
