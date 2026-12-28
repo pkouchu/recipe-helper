@@ -103,10 +103,15 @@ test.describe('recipe results', () => {
     await recipePage.submitButton.click();
 
     await expect(recipePage.recipeCards()).toHaveCount(3);
-    await expect(page.getByTestId('recipe-name').first()).toHaveText('Chicken Stir Fry');
-    await expect(page.getByTestId('recipe-cook-time').first()).toHaveText('15 min');
-    await expect(page.getByTestId('recipe-ingredients').first()).toContainText('200g chicken breast');
-    await expect(page.getByTestId('recipe-instructions').first()).toContainText('Heat oil in wok.');
+    for (const [index, recipe] of SAMPLE_RECIPES.entries()) {
+      const card = recipePage.recipeCards().nth(index);
+      await expect(card.getByTestId('recipe-name')).toHaveText(recipe.name);
+      await expect(card.getByTestId('recipe-cook-time')).toHaveText(recipe.cookTime);
+      await expect(card.getByTestId('recipe-ingredients').locator('li')).toHaveText(
+        recipe.ingredients.map(({ quantity, item }) => `${quantity} ${item}`)
+      );
+      await expect(card.getByTestId('recipe-instructions').locator('li')).toHaveText(recipe.instructions);
+    }
   });
 
   test('shows 3 skeleton cards immediately after submit then replaces with recipe cards', async ({ page }) => {
