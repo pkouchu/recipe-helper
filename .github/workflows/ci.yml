@@ -64,3 +64,38 @@ jobs:
           name: playwright-report-shard-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 7
+
+  # Breaks the API responses on purpose and fails if no test notices.
+  # https://github.com/pkouchu/would-it-catch
+  would-it-catch:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    needs: [typecheck-lint, unit-tests, build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: pkouchu/would-it-catch
+          ref: v0.1.0
+          path: .would-it-catch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Would these tests catch a real bug?
+        env:
+          # Lets every rerun share the one server started below.
+          CI: ''
+        run: |
+          npm start &
+          timeout 60 sh -c 'until curl -sf -o /dev/null localhost:3000; do sleep 1; done'
+          node .would-it-catch/skills/would-it-catch/run.mjs tests/e2e --jobs 2 --fail-on-missed
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: would-it-catch-report
+          path: would-it-catch-report.json
+          retention-days: 30

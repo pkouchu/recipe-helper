@@ -43,3 +43,7 @@ next-env.d.ts
 
 playwright-report/
 test-results/
+
+# would-it-catch
+/.would-it-catch/
+would-it-catch-report.json

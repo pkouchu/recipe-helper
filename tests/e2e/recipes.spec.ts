@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../break-fixture';
 import { RecipePage } from '../pages/RecipePage';
 import type { Recipe } from '../../src/types/recipe';
 
