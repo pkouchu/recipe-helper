@@ -41,6 +41,10 @@ The app avoids adding extra ingredients beyond common pantry staples (salt, pepp
 - **3 Playwright API tests** — input validation via `APIRequestContext` (empty/missing/non-array ingredients → 400)
 - **13 Playwright E2E tests** — chip input behavior, recipe card rendering, skeleton loading state, error paths, stream abort
 
+### Would these tests catch a real bug?
+
+Pull requests also run [would-it-catch](https://github.com/pkouchu/would-it-catch), which alters the API responses on purpose and fails if no test notices. Its first run caught 15 of 20 breaks: the tests only read the first recipe card, so wrong recipes on cards two and three went unnoticed. The suite now checks every card and catches all 20.
+
 No `ANTHROPIC_API_KEY` needed in CI — all Anthropic calls are intercepted by `page.route()` mocks.
 
 ## Running Locally
